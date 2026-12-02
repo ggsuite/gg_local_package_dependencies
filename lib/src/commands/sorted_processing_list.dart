@@ -11,20 +11,19 @@ import 'package:gg_local_package_dependencies/gg_local_package_dependencies.dart
 import 'package:gg_log/gg_log.dart';
 import 'package:mocktail/mocktail.dart';
 
-/// Creates a sorted processing list of dart packages in a folder
-///
-/// - First dependencies are processed
-/// - Dependents follow
-/// - Among nodes ready for processing, the one with the smallest name is chosen
+/// Lists the repos in a folder, dependencies first, ties by name. Without a
+/// [Graph] it takes the git repos without a manifest in too
+/// ([Graph.includeGitOnlyRepos]), as every ticket command needs it.
 class SortedProcessingList extends DirCommand<void> {
   /// Constructor
   SortedProcessingList({
     required super.ggLog,
     super.name = 'sorted-processing-list',
     super.description =
-        'Creates a sorted processing list of all dart packages in a folder',
+        'Creates a sorted processing list of all packages and git repos '
+        'without a manifest in a folder',
     Graph? graph,
-  }) : _graph = graph ?? Graph(ggLog: ggLog);
+  }) : _graph = graph ?? Graph(ggLog: ggLog, includeGitOnlyRepos: true);
 
   // ...........................................................................
   @override

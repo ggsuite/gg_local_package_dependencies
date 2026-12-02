@@ -66,6 +66,11 @@ class Node {
   /// The directory of the node.
   final Directory directory;
 
+  /// Whether the node is a git repository without any package manifest.
+  bool get isGitOnly =>
+      manifests.isNotEmpty &&
+      manifests.every((manifest) => manifest is GitOnlyPackageManifest);
+
   /// The string representation of the node.
   @override
   String toString() {

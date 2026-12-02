@@ -22,6 +22,7 @@ class Graph extends DirCommand<void> {
     super.description =
         'Returns dependency graph of packages in a local folder.',
     List<PackageLanguage>? languages,
+    this.includeGitOnlyRepos = false,
   }) : languages =
            languages ??
            <PackageLanguage>[
@@ -31,6 +32,9 @@ class Graph extends DirCommand<void> {
 
   /// Supported package languages used for discovery within folders.
   final List<PackageLanguage> languages;
+
+  /// Whether git repos without a manifest ([isGitOnlyRepo]) become nodes.
+  final bool includeGitOnlyRepos;
 
   @override
   Future<void> exec({
@@ -72,6 +76,9 @@ class Graph extends DirCommand<void> {
     // package name vs. the npm package name of the very same repo).
     final nodesByAlias = <String, Node>{};
 
+    // Git repos without a manifest, taken in once all packages are known.
+    final gitOnlyDirs = <Directory>[];
+
     for (final dir in allDirs) {
       // Collect a manifest for every language that recognizes this directory.
       // A cross-language repo (e.g. a Dart + TypeScript bridge) yields more
@@ -84,6 +91,9 @@ class Graph extends DirCommand<void> {
       }
 
       if (manifests.isEmpty) {
+        if (includeGitOnlyRepos && isGitOnlyRepo(dir)) {
+          gitOnlyDirs.add(dir);
+        }
         continue;
       }
 
@@ -138,6 +148,13 @@ class Graph extends DirCommand<void> {
         nodesByAlias[alias] = node;
       }
     }
+
+    _addGitOnlyNodes(
+      dirs: gitOnlyDirs,
+      nodes: nodes,
+      nodesByAlias: nodesByAlias,
+      ggLog: log,
+    );
 
     // Estimate dependencies of all nodes.
     for (final node in nodes.values) {
@@ -343,7 +360,37 @@ class Graph extends DirCommand<void> {
     if (languages.any((language) => language.isPackageDirectory(dir))) {
       return false;
     }
-    return !Directory(p.join(dir.path, '.git')).existsSync();
+    return !hasGitEntry(dir);
+  }
+
+  /// Adds a node named after its folder for each of [dirs] to [nodes],
+  /// unless a package or an earlier repo claims the name. Nothing depends on
+  /// such a repo, so it stays out of [nodesByAlias].
+  void _addGitOnlyNodes({
+    required List<Directory> dirs,
+    required Map<String, Node> nodes,
+    required Map<String, Node> nodesByAlias,
+    required GgLog ggLog,
+  }) {
+    for (final dir in dirs) {
+      final name = p.basename(dir.path);
+      final node = Node(
+        name: name,
+        directory: dir,
+        manifest: GitOnlyPackageManifest(name: name),
+      );
+      final claimant = nodesByAlias[name] ?? nodes[name];
+      if (claimant == null) {
+        nodes[name] = node;
+        continue;
+      }
+      _logDuplicatePackage(
+        ggLog: ggLog,
+        packageName: name,
+        kept: claimant,
+        ignored: node,
+      );
+    }
   }
 
   /// Whether [candidate] is the better checkout of a package [incumbent]

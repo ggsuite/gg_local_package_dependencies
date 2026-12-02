@@ -393,5 +393,114 @@ dev_dependencies:
         });
       });
     });
+
+    group('isGitOnlyRepo', () {
+      late Directory tempDir;
+
+      setUp(() {
+        tempDir = Directory.systemTemp.createTempSync('git_only_test_');
+      });
+
+      tearDown(() {
+        tempDir.deleteSync(recursive: true);
+      });
+
+      // Creates the folder [name], with a `.git` folder unless [gitFolder]
+      // is false.
+      Directory repo(String name, {bool gitFolder = true}) {
+        final dir = Directory(p.join(tempDir.path, name))..createSync();
+        if (gitFolder) {
+          Directory(p.join(dir.path, '.git')).createSync();
+        }
+        return dir;
+      }
+
+      test('detects a git repo without a manifest', () {
+        expect(isGitOnlyRepo(repo('helm_chart')), isTrue);
+      });
+
+      test('detects a worktree, whose .git is a file', () {
+        final dir = repo('worktree', gitFolder: false);
+        File(p.join(dir.path, '.git')).writeAsStringSync('gitdir: ../x');
+        expect(isGitOnlyRepo(dir), isTrue);
+      });
+
+      test('ignores a folder without .git', () {
+        expect(isGitOnlyRepo(repo('plain', gitFolder: false)), isFalse);
+      });
+
+      test('ignores a repo with a pubspec.yaml or an npm package', () {
+        final dart = repo('dart_repo');
+        File(p.join(dart.path, 'pubspec.yaml')).writeAsStringSync('name: a');
+        final ts = repo('ts_repo');
+        File(p.join(ts.path, 'package.json')).writeAsStringSync('{"name":"t"}');
+
+        expect(isGitOnlyRepo(dart), isFalse);
+        expect(isGitOnlyRepo(ts), isFalse);
+      });
+
+      test('detects a repo whose package.json names no package', () {
+        // A tooling-only package.json declares no npm package.
+        for (final (name, content) in [
+          ('empty', '{}'),
+          ('tooling', '{"private": true, "devDependencies": {"x": "1"}}'),
+          ('blank', '{"name": "  "}'),
+          ('array', '[]'),
+        ]) {
+          final dir = repo(name);
+          File(p.join(dir.path, 'package.json')).writeAsStringSync(content);
+          expect(isGitOnlyRepo(dir), isTrue, reason: name);
+          expect(
+            TypeScriptPackageLanguage().isPackageDirectory(dir),
+            isFalse,
+            reason: name,
+          );
+        }
+      });
+
+      test('keeps an unparsable package.json a manifest', () {
+        // Its parse error is reported instead of the repo turning git-only.
+        final dir = repo('broken');
+        File(p.join(dir.path, 'package.json')).writeAsStringSync('{ broken');
+
+        expect(isGitOnlyRepo(dir), isFalse);
+        expect(TypeScriptPackageLanguage().isPackageDirectory(dir), isTrue);
+      });
+
+      test('keeps a pubspec.yaml without a name a manifest', () {
+        // As for gg_lang: any pubspec.yaml makes a Dart project.
+        final dir = repo('nameless_dart');
+        File(p.join(dir.path, 'pubspec.yaml')).writeAsStringSync('version: 1');
+
+        expect(isGitOnlyRepo(dir), isFalse);
+      });
+
+      test('hasGitEntry finds a .git folder or file only', () {
+        final worktree = repo('wt', gitFolder: false);
+        File(p.join(worktree.path, '.git')).writeAsStringSync('gitdir: x');
+
+        expect(hasGitEntry(repo('folder')), isTrue);
+        expect(hasGitEntry(worktree), isTrue);
+        expect(hasGitEntry(repo('none', gitFolder: false)), isFalse);
+      });
+
+      test('ignores hidden folders', () {
+        expect(isGitOnlyRepo(repo('.hidden')), isFalse);
+      });
+
+      test('GitOnlyPackageManifest depends on nothing', () {
+        final manifest = GitOnlyPackageManifest(name: 'helm_chart');
+
+        expect(manifest.name, 'helm_chart');
+        expect(manifest.dependencies, isEmpty);
+        expect(manifest.devDependencies, isEmpty);
+        expect(manifest.repositoryUrl, isNull);
+      });
+
+      test('provides an example manifest', () {
+        expect(GitOnlyPackageManifest.example().name, 'helm_chart');
+        expect(GitOnlyPackageManifest.example(name: 'x').name, 'x');
+      });
+    });
   });
 }

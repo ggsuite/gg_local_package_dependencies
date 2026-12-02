@@ -43,6 +43,32 @@ void main() {
       expect(node.dependents, <String, Node>{});
       expect(node.manifest.name, 'name');
       expect(node.toString(), 'Node{name: name, dependencies: {}}');
+      expect(node.isGitOnly, isFalse);
+    });
+
+    test('isGitOnly holds when every manifest is git-only', () {
+      final gitOnly = Node(
+        name: 'helm',
+        directory: d,
+        manifest: GitOnlyPackageManifest.example(name: 'helm'),
+      );
+      expect(gitOnly.isGitOnly, isTrue);
+
+      final mixed = Node(
+        name: 'helm',
+        directory: d,
+        manifest: GitOnlyPackageManifest.example(name: 'helm'),
+        manifests: [GitOnlyPackageManifest.example(), _TestManifest('helm')],
+      );
+      expect(mixed.isGitOnly, isFalse);
+
+      final none = Node(
+        name: 'helm',
+        directory: d,
+        manifest: GitOnlyPackageManifest.example(name: 'helm'),
+        manifests: [],
+      );
+      expect(none.isGitOnly, isFalse);
     });
   });
 }

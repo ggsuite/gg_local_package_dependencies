@@ -99,6 +99,54 @@ void main() {
       });
     });
 
+    group('git-only repos', () {
+      late Directory ws;
+
+      setUp(() {
+        ws = Directory.systemTemp.createTempSync('lpd_spl_git_only_');
+      });
+
+      tearDown(() {
+        ws.deleteSync(recursive: true);
+      });
+
+      // Creates a repo [name] with a `.git` folder and optional [pubspec].
+      void repo(String name, [List<String>? pubspec]) {
+        final dir = Directory(join(ws.path, name));
+        Directory(join(dir.path, '.git')).createSync(recursive: true);
+        if (pubspec != null) {
+          File(join(dir.path, 'pubspec.yaml'))
+              .writeAsStringSync(pubspec.join('\n'));
+        }
+      }
+
+      test('are listed by default', () async {
+        repo('b_dart', ['name: b_dart']);
+        repo('a_dart', ['name: a_dart', 'dependencies:', '  b_dart: any']);
+        repo('helm_chart');
+
+        final result = await sortedProcessingList.get(directory: ws);
+
+        expect(result.map((n) => n.name), ['b_dart', 'a_dart', 'helm_chart']);
+      });
+
+      test('are not listed by the CLI', () async {
+        repo('b_dart', ['name: b_dart']);
+        repo('helm_chart');
+        final cliRunner = CommandRunner<void>('test', 'test')
+          ..addCommand(GgLocalPackageDependencies(ggLog: ggLog));
+
+        await cliRunner.run([
+          'ggLocalPackageDependencies',
+          'sorted-processing-list',
+          '-i',
+          ws.path,
+        ]);
+
+        expect(messages, ['b_dart']);
+      });
+    });
+
     group('special cases', () {
       test(
         'folder does contain a plain list of independent packages',

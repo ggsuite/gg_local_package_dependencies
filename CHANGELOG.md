@@ -6,6 +6,7 @@
 
 - Upgrade the DNA
 - Upgrade the SDK and the DNA and run migrate_doc_structure.dart
+- List git repositories without a manifest in the ticket list of SortedProcessingList
 
 ## 4.2.4 - 2026-11-06
 

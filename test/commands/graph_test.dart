@@ -996,4 +996,185 @@ void main() {
       });
     });
   });
+
+  group('git-only repos', () {
+    late Directory ws;
+    late Graph ticketGraph;
+    final log = <String>[];
+
+    setUp(() {
+      ws = Directory.systemTemp.createTempSync('lpd_git_only_');
+      log.clear();
+      ticketGraph = Graph(
+        ggLog: log.add,
+        languages: SortedProcessingList.ticketLanguages(),
+      );
+    });
+
+    tearDown(() {
+      ws.deleteSync(recursive: true);
+    });
+
+    // Creates the folder [name] with an optional `.git` and pubspec.yaml.
+    Directory repo(String name, {bool git = true, List<String>? pubspec}) {
+      final dir = Directory(join(ws.path, name))..createSync(recursive: true);
+      if (git) {
+        Directory(join(dir.path, '.git')).createSync();
+      }
+      if (pubspec != null) {
+        File(join(dir.path, 'pubspec.yaml'))
+            .writeAsStringSync(pubspec.join('\n'));
+      }
+      return dir;
+    }
+
+    test('takes in git repos without a manifest', () async {
+      repo('dart_pack', pubspec: ['name: dart_pack']);
+      repo('helm_chart');
+      repo('no_git', git: false);
+      repo('.hidden_repo');
+
+      final roots = await ticketGraph.get(directory: ws);
+
+      expect(roots.keys, unorderedEquals(['dart_pack', 'helm_chart']));
+      final helm = roots['helm_chart']!;
+      expect(helm.isGitOnly, isTrue);
+      expect(helm.directory.path, join(ws.path, 'helm_chart'));
+      expect(roots['dart_pack']!.isGitOnly, isFalse);
+    });
+
+    test('are not part of the default graph', () async {
+      repo('dart_pack', pubspec: ['name: dart_pack']);
+      repo('helm_chart');
+
+      final roots = await Graph(ggLog: log.add).get(directory: ws);
+
+      expect(roots.keys, ['dart_pack']);
+    });
+
+    test('never become the target of a dependency', () async {
+      // dart_pack depends on the pub.dev package helm_chart, not on the repo.
+      repo(
+        'dart_pack',
+        pubspec: ['name: dart_pack', 'dependencies:', '  helm_chart: ^1.0.0'],
+      );
+      repo('helm_chart');
+
+      final roots = await ticketGraph.get(directory: ws);
+
+      expect(roots.keys, unorderedEquals(['dart_pack', 'helm_chart']));
+      expect(roots['dart_pack']!.dependencies, isEmpty);
+      expect(roots['helm_chart']!.dependents, isEmpty);
+    });
+
+    group('give way to a package of the same name', () {
+      test('found after them', () async {
+        repo('helm');
+        repo('z_dart', pubspec: ['name: helm']);
+
+        final roots = await ticketGraph.get(directory: ws);
+
+        expect(roots.keys, ['helm']);
+        expect(roots['helm']!.isGitOnly, isFalse);
+        expect(roots['helm']!.directory.path, join(ws.path, 'z_dart'));
+        expect(log.first, contains('Found duplicate package name: helm'));
+        expect(log.last, contains(join(ws.path, 'helm')));
+      });
+
+      test('found before them', () async {
+        repo('a_dart', pubspec: ['name: helm']);
+        repo('helm');
+
+        final roots = await ticketGraph.get(directory: ws);
+
+        expect(roots.keys, ['helm']);
+        expect(roots['helm']!.isGitOnly, isFalse);
+        expect(roots['helm']!.directory.path, join(ws.path, 'a_dart'));
+        expect(log.first, contains('Found duplicate package name: helm'));
+        expect(log.last, contains(join(ws.path, 'helm')));
+      });
+
+      test('logging the name they claim', () async {
+        // b/helm is the package »other« and claims the folder name »helm«.
+        final ws2 = Directory(join(ws.path, 'roots'))..createSync();
+        final helm = Directory(join(ws2.path, 'a', 'helm'))
+          ..createSync(recursive: true);
+        Directory(join(helm.path, '.git')).createSync();
+        final pack = Directory(join(ws2.path, 'b', 'helm'))
+          ..createSync(recursive: true);
+        File(join(pack.path, 'pubspec.yaml')).writeAsStringSync('name: other');
+
+        final roots = await ticketGraph.get(
+          directory: ws2,
+          packageDirs: [helm, pack],
+        );
+
+        expect(roots.keys, ['other']);
+        expect(log.first, contains('Found duplicate package name: helm'));
+      });
+    });
+
+    test('stay when the package claiming their name is dropped', () async {
+      // z_hybrid claims »x«, which a_x holds, and »helm«: it is dropped
+      // itself, so helm must not give way to it.
+      repo('a_x', pubspec: ['name: x']);
+      repo('helm');
+      final hybrid = repo('z_hybrid', pubspec: ['name: helm']);
+      File(join(hybrid.path, 'package.json'))
+          .writeAsStringSync('{"name": "x"}');
+
+      final roots = await ticketGraph.get(directory: ws);
+
+      expect(roots.keys, unorderedEquals(['x', 'helm']));
+      expect(roots['helm']!.isGitOnly, isTrue);
+    });
+
+    test('give way to another git-only repo of the same name', () async {
+      final a = Directory(join(ws.path, 'a', 'helm'))
+        ..createSync(recursive: true);
+      Directory(join(a.path, '.git')).createSync();
+      final b = Directory(join(ws.path, 'b', 'helm'))
+        ..createSync(recursive: true);
+      Directory(join(b.path, '.git')).createSync();
+
+      final roots = await ticketGraph.get(directory: ws, packageDirs: [a, b]);
+
+      expect(roots['helm']!.directory.path, a.path);
+    });
+
+    test('include repos whose package.json names no package', () async {
+      final tooling = repo('tooling');
+      File(join(tooling.path, 'package.json'))
+          .writeAsStringSync('{"private": true, "devDependencies": {}}');
+
+      final roots = await ticketGraph.get(directory: ws);
+
+      expect(roots['tooling']!.isGitOnly, isTrue);
+    });
+
+    test('are found as worktrees inside an organization folder', () async {
+      // ticket/<org>/helm, whose .git is a file as in a worktree.
+      final helm = Directory(join(ws.path, 'org', 'helm'))
+        ..createSync(recursive: true);
+      File(join(helm.path, '.git')).writeAsStringSync('gitdir: ../x');
+      repo('dart_pack', pubspec: ['name: dart_pack']);
+
+      final roots = await ticketGraph.get(directory: ws);
+
+      expect(roots.keys, unorderedEquals(['dart_pack', 'helm']));
+      expect(roots['helm']!.directory.path, helm.path);
+    });
+
+    test('a worktree is no grouping folder', () async {
+      // A package nested in a worktree checkout stays invisible.
+      final worktree = Directory(join(ws.path, 'wt'))..createSync();
+      File(join(worktree.path, '.git')).writeAsStringSync('gitdir: ../x');
+      final nested = Directory(join(worktree.path, 'sub'))..createSync();
+      File(join(nested.path, 'pubspec.yaml')).writeAsStringSync('name: sub');
+
+      final roots = await Graph(ggLog: log.add).get(directory: ws);
+
+      expect(roots, isEmpty);
+    });
+  });
 }

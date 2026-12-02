@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:gg_console_colors/gg_console_colors.dart';
+import 'package:path/path.dart' as p;
 import 'package:pubspec_parse/pubspec_parse.dart';
 
 /// Language-agnostic description of a package manifest.
@@ -148,10 +149,7 @@ class TypeScriptPackageLanguage implements PackageLanguage {
       'TypeScript / JavaScript packages using package.json manifests.';
 
   @override
-  bool isPackageDirectory(Directory dir) {
-    final packageJsonFile = File('${dir.path}/package.json');
-    return packageJsonFile.existsSync();
-  }
+  bool isPackageDirectory(Directory dir) => declaresNpmPackage(dir);
 
   @override
   Future<PackageManifest> loadManifest(Directory dir) async {
@@ -198,4 +196,91 @@ class TypeScriptPackageLanguage implements PackageLanguage {
       throw Exception(red('Error parsing package.json:') + e.toString());
     }
   }
+}
+
+/// Whether the `package.json` of [dir] declares an npm package: a JSON
+/// object with a non-empty string `name`, like gg_lang's `hasNpmManifest`.
+/// An unparsable file counts, so that its parse error is reported.
+bool declaresNpmPackage(Directory dir) {
+  final file = File(p.join(dir.path, 'package.json'));
+  if (!file.existsSync()) {
+    return false;
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(file.readAsStringSync());
+  } on FormatException {
+    return true;
+  }
+  if (decoded is! Map<String, dynamic>) {
+    return false;
+  }
+  final name = decoded['name'];
+  return name is String && name.trim().isNotEmpty;
+}
+
+/// Whether [dir] holds a git repository without any package manifest: a
+/// `.git` folder or file (worktree), no `pubspec.yaml`, no npm package
+/// ([declaresNpmPackage]) directly inside and a visible folder name.
+bool isGitOnlyRepo(Directory dir) {
+  if (p.basename(p.normalize(p.absolute(dir.path))).startsWith('.')) {
+    return false;
+  }
+  if (File(p.join(dir.path, 'pubspec.yaml')).existsSync() ||
+      declaresNpmPackage(dir)) {
+    return false;
+  }
+  return hasGitEntry(dir);
+}
+
+/// Whether [dir] carries a `.git` folder, or a `.git` file as a worktree
+/// does.
+bool hasGitEntry(Directory dir) =>
+    FileSystemEntity.typeSync(p.join(dir.path, '.git')) !=
+    FileSystemEntityType.notFound;
+
+/// Manifest of a git repository that carries no package manifest, e.g. a
+/// Helm chart. It is named after its folder and depends on nothing.
+class GitOnlyPackageManifest implements PackageManifest {
+  /// Creates the manifest of the repository called [name].
+  GitOnlyPackageManifest({required this.name});
+
+  @override
+  final String name;
+
+  @override
+  Iterable<String> get dependencies => const <String>[];
+
+  @override
+  Iterable<String> get devDependencies => const <String>[];
+
+  @override
+  String? get repositoryUrl => null;
+
+  /// Creates an example manifest.
+  factory GitOnlyPackageManifest.example({String? name}) =>
+      GitOnlyPackageManifest(name: name ?? 'helm_chart');
+}
+
+/// Package language for git repositories without a package manifest. Only
+/// the list of a ticket's repos (`SortedProcessingList`) uses it.
+class GitOnlyPackageLanguage implements PackageLanguage {
+  /// Creates the language.
+  GitOnlyPackageLanguage();
+
+  @override
+  bool isPackageDirectory(Directory dir) => isGitOnlyRepo(dir);
+
+  @override
+  Future<PackageManifest> loadManifest(Directory dir) async =>
+      GitOnlyPackageManifest(name: p.basename(dir.path));
+
+  @override
+  String get id => 'git';
+
+  @override
+  String get description => 'Git repositories without a package manifest.';
+
+  /// Creates an example language.
+  factory GitOnlyPackageLanguage.example() => GitOnlyPackageLanguage();
 }

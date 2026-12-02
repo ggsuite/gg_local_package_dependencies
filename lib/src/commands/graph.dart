@@ -107,13 +107,16 @@ class Graph extends DirCommand<void> {
       // Only one node may claim a name. When another one already did, the two
       // folders hold the same package and one of them has to go.
       final clashes = aliases.where(nodesByAlias.containsKey).toList();
-      if (clashes.isNotEmpty) {
-        final claimants = <Node>{for (final a in clashes) nodesByAlias[a]!};
-
+      // A package beats a git-only repo; a git-only repo beats nobody.
+      final rivals = <Node>{
+        for (final a in clashes)
+          if (node.isGitOnly || !nodesByAlias[a]!.isGitOnly) nodesByAlias[a]!,
+      };
+      if (rivals.isNotEmpty) {
         // Taking over is only well defined against a single incumbent —
         // clashing with two different nodes leaves a clash either way.
-        final incumbent = claimants.first;
-        final takeOver = claimants.length == 1 && _outranks(node, incumbent);
+        final incumbent = rivals.first;
+        final takeOver = rivals.length == 1 && _outranks(node, incumbent);
 
         _logDuplicatePackage(
           ggLog: log,
@@ -132,6 +135,14 @@ class Graph extends DirCommand<void> {
         nodes.remove(incumbent.name);
         nodesByAlias.removeWhere((_, claimed) => claimed == incumbent);
       }
+
+      // Only a package that stays drives the git-only repos of its names out.
+      _evictGitOnlyClaimants(
+        newcomer: node,
+        nodes: nodes,
+        nodesByAlias: nodesByAlias,
+        ggLog: log,
+      );
 
       nodes[node.name] = node;
       for (final alias in aliases) {
@@ -159,7 +170,10 @@ class Graph extends DirCommand<void> {
       void addEdges(Set<String> names, Set<String> into) {
         for (final dependency in names) {
           final dependentNode = nodesByAlias[dependency];
-          if (dependentNode == null || identical(dependentNode, node)) {
+          // A dependency named like a git-only repo is a registry package.
+          if (dependentNode == null ||
+              identical(dependentNode, node) ||
+              dependentNode.isGitOnly) {
             continue;
           }
 
@@ -343,7 +357,37 @@ class Graph extends DirCommand<void> {
     if (languages.any((language) => language.isPackageDirectory(dir))) {
       return false;
     }
-    return !Directory(p.join(dir.path, '.git')).existsSync();
+    return !hasGitEntry(dir);
+  }
+
+  /// Removes the git-only nodes claiming a name of [newcomer], a package,
+  /// from [nodes] and [nodesByAlias], logging the name each one claimed.
+  void _evictGitOnlyClaimants({
+    required Node newcomer,
+    required Map<String, Node> nodes,
+    required Map<String, Node> nodesByAlias,
+    required GgLog ggLog,
+  }) {
+    if (newcomer.isGitOnly) {
+      return;
+    }
+    final evicted = <Node, String>{};
+    for (final alias in newcomer.aliases) {
+      final claimant = nodesByAlias[alias];
+      if (claimant != null && claimant.isGitOnly) {
+        evicted.putIfAbsent(claimant, () => alias);
+      }
+    }
+    for (final MapEntry(key: node, value: alias) in evicted.entries) {
+      _logDuplicatePackage(
+        ggLog: ggLog,
+        packageName: alias,
+        kept: newcomer,
+        ignored: node,
+      );
+      nodes.remove(node.name);
+      nodesByAlias.removeWhere((_, claimed) => claimed == node);
+    }
   }
 
   /// Whether [candidate] is the better checkout of a package [incumbent]

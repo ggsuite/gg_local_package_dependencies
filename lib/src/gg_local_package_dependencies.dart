@@ -14,7 +14,15 @@ class GgLocalPackageDependencies extends Command<dynamic> {
   GgLocalPackageDependencies({required this.ggLog}) {
     addSubcommand(Graph(ggLog: ggLog));
     addSubcommand(ProcessingList(ggLog: ggLog));
-    addSubcommand(SortedProcessingList(ggLog: ggLog));
+    // The CLI lists packages only, like the other two commands.
+    addSubcommand(
+      SortedProcessingList(
+        ggLog: ggLog,
+        description:
+            'Creates a sorted processing list of all packages in a folder',
+        graph: Graph(ggLog: ggLog),
+      ),
+    );
   }
 
   /// The log function

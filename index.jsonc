@@ -1,0 +1,41 @@
+// @license
+// Copyright (c) ggsuite
+//
+// Use of this source code is governed by terms that can be
+// found in the LICENSE file in the root of this package.
+
+{
+  // The package name, as declared in pubspec.yaml / package.json.
+  "name": "gg_local_package_dependencies",
+
+  // 1-2 sentence summary about this repo.
+  "summary": "Reads the packages of a local folder (Dart and TypeScript) and builds their dependency graph and processing order.",
+
+  // 1-3 bullet points: the problem space.
+  "domain": [
+    "Graph, ProcessingList, SortedProcessingList: nodes, edges, order dependencies first",
+    "package manifests per language; git repositories without a manifest join the ticket list (SortedProcessingList) only",
+  ],
+
+  // The repos this one depends on and the repos depending on it.
+  // Keep the reason or the API behind each entry, not just the name.
+  "interfaces": {
+    // "<repo-a>": "why / API"
+    "uses": {
+      "gg_process": "GgProcessWrapper",
+      "gg_args": "command base",
+      "gg_console_colors": "colored output",
+      "gg_log": "GgLog",
+    },
+
+    // "<repo-b>": "why / API"
+    "usedBy": {
+      "gg_multi_core": "SortedProcessingList as the ticket repo list, isGitOnlyRepo, hasGitEntry, declaresNpmPackage",
+      "gg_multi_workspace": "Graph for do add --transitive, ticket list for ticket.json",
+      "gg_multi_commit": "ticket repo list for commit, push, review",
+      "gg_multi_do_publish": "ticket repo list and levels for publish",
+      "gg_multi_maintain": "Graph for the dependency order",
+      "gg_clone_dependencies": "Graph of the cloned packages",
+    },
+  },
+}

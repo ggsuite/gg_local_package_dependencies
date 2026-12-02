@@ -22,6 +22,7 @@ class Graph extends DirCommand<void> {
     super.description =
         'Returns dependency graph of packages in a local folder.',
     List<PackageLanguage>? languages,
+    this.includeGitOnlyRepos = false,
   }) : languages =
            languages ??
            <PackageLanguage>[
@@ -31,6 +32,9 @@ class Graph extends DirCommand<void> {
 
   /// Supported package languages used for discovery within folders.
   final List<PackageLanguage> languages;
+
+  /// Whether git repos without a manifest ([isGitOnlyRepo]) become nodes.
+  final bool includeGitOnlyRepos;
 
   @override
   Future<void> exec({
@@ -72,6 +76,9 @@ class Graph extends DirCommand<void> {
     // package name vs. the npm package name of the very same repo).
     final nodesByAlias = <String, Node>{};
 
+    // Git repos without a manifest, taken in once all packages are known.
+    final gitOnlyDirs = <Directory>[];
+
     for (final dir in allDirs) {
       // Collect a manifest for every language that recognizes this directory.
       // A cross-language repo (e.g. a Dart + TypeScript bridge) yields more
@@ -84,6 +91,9 @@ class Graph extends DirCommand<void> {
       }
 
       if (manifests.isEmpty) {
+        if (includeGitOnlyRepos && isGitOnlyRepo(dir)) {
+          gitOnlyDirs.add(dir);
+        }
         continue;
       }
 
@@ -107,16 +117,13 @@ class Graph extends DirCommand<void> {
       // Only one node may claim a name. When another one already did, the two
       // folders hold the same package and one of them has to go.
       final clashes = aliases.where(nodesByAlias.containsKey).toList();
-      // A package beats a git-only repo; a git-only repo beats nobody.
-      final rivals = <Node>{
-        for (final a in clashes)
-          if (node.isGitOnly || !nodesByAlias[a]!.isGitOnly) nodesByAlias[a]!,
-      };
-      if (rivals.isNotEmpty) {
+      if (clashes.isNotEmpty) {
+        final claimants = <Node>{for (final a in clashes) nodesByAlias[a]!};
+
         // Taking over is only well defined against a single incumbent —
         // clashing with two different nodes leaves a clash either way.
-        final incumbent = rivals.first;
-        final takeOver = rivals.length == 1 && _outranks(node, incumbent);
+        final incumbent = claimants.first;
+        final takeOver = claimants.length == 1 && _outranks(node, incumbent);
 
         _logDuplicatePackage(
           ggLog: log,
@@ -136,19 +143,18 @@ class Graph extends DirCommand<void> {
         nodesByAlias.removeWhere((_, claimed) => claimed == incumbent);
       }
 
-      // Only a package that stays drives the git-only repos of its names out.
-      _evictGitOnlyClaimants(
-        newcomer: node,
-        nodes: nodes,
-        nodesByAlias: nodesByAlias,
-        ggLog: log,
-      );
-
       nodes[node.name] = node;
       for (final alias in aliases) {
         nodesByAlias[alias] = node;
       }
     }
+
+    _addGitOnlyNodes(
+      dirs: gitOnlyDirs,
+      nodes: nodes,
+      nodesByAlias: nodesByAlias,
+      ggLog: log,
+    );
 
     // Estimate dependencies of all nodes.
     for (final node in nodes.values) {
@@ -170,10 +176,7 @@ class Graph extends DirCommand<void> {
       void addEdges(Set<String> names, Set<String> into) {
         for (final dependency in names) {
           final dependentNode = nodesByAlias[dependency];
-          // A dependency named like a git-only repo is a registry package.
-          if (dependentNode == null ||
-              identical(dependentNode, node) ||
-              dependentNode.isGitOnly) {
+          if (dependentNode == null || identical(dependentNode, node)) {
             continue;
           }
 
@@ -360,33 +363,33 @@ class Graph extends DirCommand<void> {
     return !hasGitEntry(dir);
   }
 
-  /// Removes the git-only nodes claiming a name of [newcomer], a package,
-  /// from [nodes] and [nodesByAlias], logging the name each one claimed.
-  void _evictGitOnlyClaimants({
-    required Node newcomer,
+  /// Adds a node named after its folder for each of [dirs] to [nodes],
+  /// unless a package or an earlier repo claims the name. Nothing depends on
+  /// such a repo, so it stays out of [nodesByAlias].
+  void _addGitOnlyNodes({
+    required List<Directory> dirs,
     required Map<String, Node> nodes,
     required Map<String, Node> nodesByAlias,
     required GgLog ggLog,
   }) {
-    if (newcomer.isGitOnly) {
-      return;
-    }
-    final evicted = <Node, String>{};
-    for (final alias in newcomer.aliases) {
-      final claimant = nodesByAlias[alias];
-      if (claimant != null && claimant.isGitOnly) {
-        evicted.putIfAbsent(claimant, () => alias);
+    for (final dir in dirs) {
+      final name = p.basename(dir.path);
+      final node = Node(
+        name: name,
+        directory: dir,
+        manifest: GitOnlyPackageManifest(name: name),
+      );
+      final claimant = nodesByAlias[name] ?? nodes[name];
+      if (claimant == null) {
+        nodes[name] = node;
+        continue;
       }
-    }
-    for (final MapEntry(key: node, value: alias) in evicted.entries) {
       _logDuplicatePackage(
         ggLog: ggLog,
-        packageName: alias,
-        kept: newcomer,
+        packageName: name,
+        kept: claimant,
         ignored: node,
       );
-      nodes.remove(node.name);
-      nodesByAlias.removeWhere((_, claimed) => claimed == node);
     }
   }
 

@@ -13,7 +13,7 @@ import 'package:mocktail/mocktail.dart';
 
 /// Lists the repos in a folder, dependencies first, ties by name. Without a
 /// [Graph] it takes the git repos without a manifest in too
-/// ([ticketLanguages]), as every ticket command needs it.
+/// ([Graph.includeGitOnlyRepos]), as every ticket command needs it.
 class SortedProcessingList extends DirCommand<void> {
   /// Constructor
   SortedProcessingList({
@@ -23,7 +23,7 @@ class SortedProcessingList extends DirCommand<void> {
         'Creates a sorted processing list of all packages and git repos '
         'without a manifest in a folder',
     Graph? graph,
-  }) : _graph = graph ?? Graph(ggLog: ggLog, languages: ticketLanguages());
+  }) : _graph = graph ?? Graph(ggLog: ggLog, includeGitOnlyRepos: true);
 
   // ...........................................................................
   @override
@@ -96,15 +96,6 @@ class SortedProcessingList extends DirCommand<void> {
 
     return sortedNodes;
   }
-
-  // ...........................................................................
-  /// The languages of a ticket's repositories: the package languages of
-  /// [Graph] plus the git repos without a manifest, e.g. a Helm chart.
-  static List<PackageLanguage> ticketLanguages() => <PackageLanguage>[
-    DartPackageLanguage(),
-    TypeScriptPackageLanguage(),
-    GitOnlyPackageLanguage(),
-  ];
 
   // ######################
   // Private

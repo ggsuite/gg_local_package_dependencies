@@ -223,14 +223,12 @@ bool declaresNpmPackage(Directory dir) {
 /// `.git` folder or file (worktree), no `pubspec.yaml`, no npm package
 /// ([declaresNpmPackage]) directly inside and a visible folder name.
 bool isGitOnlyRepo(Directory dir) {
-  if (p.basename(p.normalize(p.absolute(dir.path))).startsWith('.')) {
+  if (p.basename(p.normalize(p.absolute(dir.path))).startsWith('.') ||
+      !hasGitEntry(dir)) {
     return false;
   }
-  if (File(p.join(dir.path, 'pubspec.yaml')).existsSync() ||
-      declaresNpmPackage(dir)) {
-    return false;
-  }
-  return hasGitEntry(dir);
+  return !File(p.join(dir.path, 'pubspec.yaml')).existsSync() &&
+      !declaresNpmPackage(dir);
 }
 
 /// Whether [dir] carries a `.git` folder, or a `.git` file as a worktree
@@ -260,27 +258,4 @@ class GitOnlyPackageManifest implements PackageManifest {
   /// Creates an example manifest.
   factory GitOnlyPackageManifest.example({String? name}) =>
       GitOnlyPackageManifest(name: name ?? 'helm_chart');
-}
-
-/// Package language for git repositories without a package manifest. Only
-/// the list of a ticket's repos (`SortedProcessingList`) uses it.
-class GitOnlyPackageLanguage implements PackageLanguage {
-  /// Creates the language.
-  GitOnlyPackageLanguage();
-
-  @override
-  bool isPackageDirectory(Directory dir) => isGitOnlyRepo(dir);
-
-  @override
-  Future<PackageManifest> loadManifest(Directory dir) async =>
-      GitOnlyPackageManifest(name: p.basename(dir.path));
-
-  @override
-  String get id => 'git';
-
-  @override
-  String get description => 'Git repositories without a package manifest.';
-
-  /// Creates an example language.
-  factory GitOnlyPackageLanguage.example() => GitOnlyPackageLanguage();
 }

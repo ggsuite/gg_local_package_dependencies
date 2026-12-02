@@ -394,9 +394,8 @@ dev_dependencies:
       });
     });
 
-    group('GitOnlyPackageLanguage', () {
+    group('isGitOnlyRepo', () {
       late Directory tempDir;
-      final language = GitOnlyPackageLanguage.example();
 
       setUp(() {
         tempDir = Directory.systemTemp.createTempSync('git_only_test_');
@@ -416,16 +415,8 @@ dev_dependencies:
         return dir;
       }
 
-      test('exposes id and description', () {
-        expect(language.id, 'git');
-        expect(
-          language.description,
-          'Git repositories without a package manifest.',
-        );
-      });
-
       test('detects a git repo without a manifest', () {
-        expect(language.isPackageDirectory(repo('helm_chart')), isTrue);
+        expect(isGitOnlyRepo(repo('helm_chart')), isTrue);
       });
 
       test('detects a worktree, whose .git is a file', () {
@@ -497,10 +488,9 @@ dev_dependencies:
         expect(isGitOnlyRepo(repo('.hidden')), isFalse);
       });
 
-      test('names the manifest after the folder', () async {
-        final manifest = await language.loadManifest(repo('helm_chart'));
+      test('GitOnlyPackageManifest depends on nothing', () {
+        final manifest = GitOnlyPackageManifest(name: 'helm_chart');
 
-        expect(manifest, isA<GitOnlyPackageManifest>());
         expect(manifest.name, 'helm_chart');
         expect(manifest.dependencies, isEmpty);
         expect(manifest.devDependencies, isEmpty);

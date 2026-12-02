@@ -1005,10 +1005,7 @@ void main() {
     setUp(() {
       ws = Directory.systemTemp.createTempSync('lpd_git_only_');
       log.clear();
-      ticketGraph = Graph(
-        ggLog: log.add,
-        languages: SortedProcessingList.ticketLanguages(),
-      );
+      ticketGraph = Graph(ggLog: log.add, includeGitOnlyRepos: true);
     });
 
     tearDown(() {

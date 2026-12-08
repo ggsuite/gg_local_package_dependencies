@@ -20,4 +20,6 @@ build
 .gg/publish_state.json
 
 # Resolved package graphs the tests read
-!test/sample_folder/indirect*/*/.dart_tool/
+!test/sample_folder/indirect/*/.dart_tool/
+!test/sample_folder/indirect_cases/*/*/.dart_tool/
+!test/sample_folder_resolved/*/.dart_tool/

@@ -5,4 +5,5 @@ dependencies:
   bridge: ^1.0.0
 
 dev_dependencies:
+  leaf: ^1.0.0
   tool: ^1.0.0

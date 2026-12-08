@@ -184,16 +184,14 @@ void main() {
         expect(names, ['dev_leaf', 'leaf', 'app']);
       });
 
-      test('cuts an indirect edge before a dev edge', () async {
-        // pack_a -> bridge (outside) -> pack_b, pack_b -> pack_a (dev).
+      test('orders a TypeScript package after the ones it reaches through '
+          'packages outside the folder', () async {
         final result = await sortedProcessingList.get(
-          directory: Directory(
-            join('test', 'sample_folder', 'indirect_circular'),
-          ),
+          directory: Directory(join('test', 'sample_folder_ts', 'indirect')),
           ggLog: ggLog,
         );
         final names = result.map((e) => e.name).toList();
-        expect(names, ['pack_a', 'pack_b']);
+        expect(names, ['dev_leaf', 'leaf', 'app']);
       });
     });
   });

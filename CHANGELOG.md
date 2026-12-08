@@ -5,9 +5,13 @@
 ### Changed
 
 - Order packages by their resolved dependencies too
+- Read indirect dependencies from pnpm-lock.yaml too
 
-Add the edges a Dart package reaches through packages outside the folder, read from .dart_tool/package_graph.json
-Cut an indirect edge before a dev edge to resolve a cycle
+Walk the regular and optional dependencies of pnpm-lock.yaml through its snapshots
+End the walk at the packages of the folder
+Match resolved names against the manifest names of their own language only
+Cut a dev edge before an indirect edge, report unreadable files
+Find the remaining cycle in linear time
 
 ## 4.3.0 - 2026-12-02
 

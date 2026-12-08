@@ -2,16 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- Add the blog post about indirect dependencies
+
 ### Changed
 
 - Order packages by their resolved dependencies too
 - Read indirect dependencies from pnpm-lock.yaml too
-
-Walk the regular and optional dependencies of pnpm-lock.yaml through its snapshots
-End the walk at the packages of the folder
-Match resolved names against the manifest names of their own language only
-Cut a dev edge before an indirect edge, report unreadable files
-Find the remaining cycle in linear time
 
 ## 4.3.0 - 2026-12-02
 

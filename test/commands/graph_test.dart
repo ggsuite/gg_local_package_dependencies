@@ -279,6 +279,42 @@ void main() {
         );
       });
 
+      test('adds the edges a package reaches through packages outside '
+          'the folder', () async {
+        final result = await graph.get(
+          directory: Directory(join('test', 'sample_folder', 'indirect')),
+          ggLog: ggLog,
+        );
+
+        expect(result.keys.toList()..sort(), ['app', 'dev_leaf']);
+        final app = result['app']!;
+        expect(app.dependencies.keys, ['leaf']);
+        expect(app.indirectDependencies, {'leaf'});
+        expect(app.devOnlyDependencies, isEmpty);
+      });
+
+      test('cuts an indirect edge before a dev edge', () async {
+        final result = await graph.get(
+          directory: Directory(
+            join('test', 'sample_folder', 'indirect_circular'),
+          ),
+          ggLog: ggLog,
+        );
+
+        expect(result.keys, ['pack_b']);
+        final packA = result['pack_b']!.dependencies['pack_a']!;
+        expect(packA.dependencies, isEmpty);
+        expect(packA.indirectDependencies, isEmpty);
+        expect(
+          messages,
+          contains(
+            yellow(
+              'Broke indirect dependency pack_a -> pack_b to resolve a cycle.',
+            ),
+          ),
+        );
+      });
+
       test('should incorporate dev dependencies', () async {
         final result = await graph.get(directory: dDev, ggLog: ggLog);
 

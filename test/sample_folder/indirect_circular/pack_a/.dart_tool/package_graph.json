@@ -1,0 +1,28 @@
+{
+  "roots": [
+    "pack_a"
+  ],
+  "configVersion": 1,
+  "packages": [
+    {
+      "name": "pack_a",
+      "version": "1.0.0",
+      "dependencies": [
+        "bridge"
+      ],
+      "devDependencies": []
+    },
+    {
+      "name": "bridge",
+      "version": "1.0.0",
+      "dependencies": [
+        "pack_b"
+      ]
+    },
+    {
+      "name": "pack_b",
+      "version": "1.0.0",
+      "dependencies": []
+    }
+  ]
+}

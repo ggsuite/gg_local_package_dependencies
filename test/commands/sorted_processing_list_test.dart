@@ -171,6 +171,30 @@ void main() {
           expect(names, ['pack0', 'pack1', 'pack2']);
         },
       );
+
+      test('orders a package after the ones it reaches through packages '
+          'outside the folder', () async {
+        // app -> bridge (outside) -> leaf. app -> tool (dev, outside) ->
+        // dev_leaf does not count.
+        final result = await sortedProcessingList.get(
+          directory: Directory(join('test', 'sample_folder', 'indirect')),
+          ggLog: ggLog,
+        );
+        final names = result.map((e) => e.name).toList();
+        expect(names, ['dev_leaf', 'leaf', 'app']);
+      });
+
+      test('cuts an indirect edge before a dev edge', () async {
+        // pack_a -> bridge (outside) -> pack_b, pack_b -> pack_a (dev).
+        final result = await sortedProcessingList.get(
+          directory: Directory(
+            join('test', 'sample_folder', 'indirect_circular'),
+          ),
+          ggLog: ggLog,
+        );
+        final names = result.map((e) => e.name).toList();
+        expect(names, ['pack_a', 'pack_b']);
+      });
     });
   });
 }

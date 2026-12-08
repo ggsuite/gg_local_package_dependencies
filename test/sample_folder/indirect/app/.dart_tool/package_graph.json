@@ -1,0 +1,42 @@
+{
+  "roots": [
+    "app"
+  ],
+  "configVersion": 1,
+  "packages": [
+    {
+      "name": "app",
+      "version": "1.0.0",
+      "dependencies": [
+        "bridge"
+      ],
+      "devDependencies": [
+        "tool"
+      ]
+    },
+    {
+      "name": "bridge",
+      "version": "1.0.0",
+      "dependencies": [
+        "leaf"
+      ]
+    },
+    {
+      "name": "leaf",
+      "version": "1.0.0",
+      "dependencies": []
+    },
+    {
+      "name": "tool",
+      "version": "1.0.0",
+      "dependencies": [
+        "dev_leaf"
+      ]
+    },
+    {
+      "name": "dev_leaf",
+      "version": "1.0.0",
+      "dependencies": []
+    }
+  ]
+}

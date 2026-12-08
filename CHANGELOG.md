@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Order packages by their resolved dependencies too
+
+Add the edges a Dart package reaches through packages outside the folder, read from .dart_tool/package_graph.json
+Cut an indirect edge before a dev edge to resolve a cycle
+
 ## 4.3.0 - 2026-12-02
 
 ### Changed

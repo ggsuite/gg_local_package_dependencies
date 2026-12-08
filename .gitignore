@@ -18,3 +18,6 @@ build
 .gg/pnpm_workspace_backup.yaml
 .gg/publish_config.json
 .gg/publish_state.json
+
+# Resolved package graphs the tests read
+!test/sample_folder/indirect*/*/.dart_tool/

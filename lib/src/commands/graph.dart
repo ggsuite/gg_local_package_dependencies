@@ -197,6 +197,15 @@ class Graph extends DirCommand<void> {
       addEdges(regularNames, regularTargets);
       addEdges(devNames, devTargets);
       node.devOnlyDependencies.addAll(devTargets.difference(regularTargets));
+
+      // A package can reach another one of the graph through packages
+      // outside of it. The manifest does not show that edge, the dependencies
+      // the package manager resolved do.
+      final indirectTargets = <String>{};
+      addEdges(resolvedDependencies(node.directory), indirectTargets);
+      node.indirectDependencies.addAll(
+        indirectTargets.difference(regularTargets).difference(devTargets),
+      );
     }
 
     // Cut the cycles that only close over a dev dependency, then report
@@ -471,12 +480,13 @@ class Graph extends DirCommand<void> {
     }
   }
 
-  /// Cuts dev-dependency edges until no cycle runs through one.
+  /// Cuts indirect and dev-dependency edges until no cycle runs through one.
   ///
   /// pub accepts a cycle that closes over a dev dependency — `helix` tests
   /// against `gg_args` while `gg_args` builds on `helix` — but a release
-  /// order cannot contain one. Cutting the dev edge keeps the order the
-  /// regular dependencies demand and drops only the weaker constraint.
+  /// order cannot contain one. Cutting the weaker edge keeps the order the
+  /// regular dependencies demand. An indirect edge is cut before a dev edge:
+  /// it is not declared by the package itself.
   ///
   /// A cycle made of regular dependencies alone is left in place; it is a
   /// real error and [_detectCircularDependencies] reports it.
@@ -487,37 +497,51 @@ class Graph extends DirCommand<void> {
         return;
       }
 
-      // The edge to cut is picked by name, so the same graph always yields
-      // the same order no matter which sequence the packages were read in.
-      Node? cutFrom;
-      Node? cutTo;
-      for (var i = 0; i < cycle.length - 1; i++) {
-        final from = cycle[i];
-        final to = cycle[i + 1];
-        if (!from.devOnlyDependencies.contains(to.name)) {
-          continue;
-        }
-        if (cutTo == null || to.name.compareTo(cutTo.name) < 0) {
-          cutFrom = from;
-          cutTo = to;
-        }
-      }
-
-      if (cutFrom == null || cutTo == null) {
+      final cut =
+          _edgeToCut(cycle, (node) => node.indirectDependencies) ??
+          _edgeToCut(cycle, (node) => node.devOnlyDependencies);
+      if (cut == null) {
         return;
       }
+      final (from, to) = cut;
+      final kind = from.indirectDependencies.contains(to.name)
+          ? 'indirect'
+          : 'dev';
 
-      cutFrom.dependencies.remove(cutTo.name);
-      cutFrom.devOnlyDependencies.remove(cutTo.name);
-      cutTo.dependents.remove(cutFrom.name);
+      from.dependencies.remove(to.name);
+      from.devOnlyDependencies.remove(to.name);
+      from.indirectDependencies.remove(to.name);
+      to.dependents.remove(from.name);
 
       log(
         yellow(
-          'Broke dev dependency ${cutFrom.name} -> ${cutTo.name} '
+          'Broke $kind dependency ${from.name} -> ${to.name} '
           'to resolve a cycle.',
         ),
       );
     }
+  }
+
+  /// The edge of [cycle] listed in [cuttable] of its source node, the one
+  /// with the smallest target name, or null when there is none. Picked by
+  /// name, so the same graph always yields the same order no matter which
+  /// sequence the packages were read in.
+  (Node, Node)? _edgeToCut(
+    List<Node> cycle,
+    Set<String> Function(Node node) cuttable,
+  ) {
+    (Node, Node)? result;
+    for (var i = 0; i < cycle.length - 1; i++) {
+      final from = cycle[i];
+      final to = cycle[i + 1];
+      if (!cuttable(from).contains(to.name)) {
+        continue;
+      }
+      if (result == null || to.name.compareTo(result.$2.name) < 0) {
+        result = (from, to);
+      }
+    }
+    return result;
   }
 
   /// Returns the nodes of one cycle, first and last entry equal, or `null`

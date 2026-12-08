@@ -1,0 +1,23 @@
+{
+  "roots": [
+    "app"
+  ],
+  "configVersion": 1,
+  "packages": [
+    {
+      "name": "app",
+      "dependencies": [
+        "bridge"
+      ]
+    },
+    {
+      "name": "bridge",
+      "dependencies": [
+        "http"
+      ]
+    },
+    {
+      "name": "http"
+    }
+  ]
+}

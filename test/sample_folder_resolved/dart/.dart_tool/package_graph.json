@@ -1,0 +1,48 @@
+{
+  "roots": [
+    "app"
+  ],
+  "configVersion": 1,
+  "packages": [
+    {
+      "name": "app",
+      "dependencies": [
+        "bridge",
+        "local"
+      ],
+      "devDependencies": [
+        "tool"
+      ]
+    },
+    {
+      "name": "bridge",
+      "dependencies": [
+        "leaf",
+        "app"
+      ]
+    },
+    {
+      "name": "leaf"
+    },
+    {
+      "name": "local",
+      "dependencies": [
+        "behind_local"
+      ]
+    },
+    {
+      "name": "behind_local",
+      "dependencies": []
+    },
+    {
+      "name": "tool",
+      "dependencies": [
+        "dev_leaf"
+      ]
+    },
+    {
+      "name": "dev_leaf",
+      "dependencies": []
+    }
+  ]
+}

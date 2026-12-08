@@ -171,6 +171,28 @@ void main() {
           expect(names, ['pack0', 'pack1', 'pack2']);
         },
       );
+
+      test('orders a package after the ones it reaches through packages '
+          'outside the folder', () async {
+        // app -> bridge (outside) -> leaf. app -> tool (dev, outside) ->
+        // dev_leaf does not count.
+        final result = await sortedProcessingList.get(
+          directory: Directory(join('test', 'sample_folder', 'indirect')),
+          ggLog: ggLog,
+        );
+        final names = result.map((e) => e.name).toList();
+        expect(names, ['dev_leaf', 'leaf', 'app']);
+      });
+
+      test('orders a TypeScript package after the ones it reaches through '
+          'packages outside the folder', () async {
+        final result = await sortedProcessingList.get(
+          directory: Directory(join('test', 'sample_folder_ts', 'indirect')),
+          ggLog: ggLog,
+        );
+        final names = result.map((e) => e.name).toList();
+        expect(names, ['dev_leaf', 'leaf', 'app']);
+      });
     });
   });
 }

@@ -1,0 +1,41 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      bridge:
+        specifier: ^1.0.0
+        version: 1.0.0
+    devDependencies:
+      tool:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  bridge@1.0.0:
+    resolution: {integrity: sha512-bridge}
+
+  leaf@1.0.0:
+    resolution: {integrity: sha512-leaf}
+
+  tool@1.0.0:
+    resolution: {integrity: sha512-tool}
+
+  dev_leaf@1.0.0:
+    resolution: {integrity: sha512-dev_leaf}
+
+snapshots:
+
+  bridge@1.0.0:
+    dependencies:
+      leaf: 1.0.0
+
+  leaf@1.0.0: {}
+
+  tool@1.0.0:
+    dependencies:
+      dev_leaf: 1.0.0
+
+  dev_leaf@1.0.0: {}

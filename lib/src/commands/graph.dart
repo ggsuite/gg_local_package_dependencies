@@ -13,6 +13,8 @@ import 'package:gg_log/gg_log.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
 
+import '../tools/resolved_dependencies.dart';
+
 /// Returns dependency graph of packages in a local folder.
 class Graph extends DirCommand<void> {
   /// Creates the graph command.
@@ -156,6 +158,14 @@ class Graph extends DirCommand<void> {
       ggLog: log,
     );
 
+    // The names the package managers resolve: a Dart name only ever means a
+    // Dart package, an npm name an npm package — never a folder name.
+    final nodesByResolvedName = _nodesByResolvedName(nodes);
+    final stopAt = {
+      for (final MapEntry(:key, :value) in nodesByResolvedName.entries)
+        key: value.keys.toSet(),
+    };
+
     // Estimate dependencies of all nodes.
     for (final node in nodes.values) {
       // Union of the dependencies declared by every manifest of the node, so
@@ -173,9 +183,13 @@ class Graph extends DirCommand<void> {
       // primary names in [into]. Resolution goes through the aliases, which
       // is what lets a TypeScript package depending on the npm name of a
       // bridge reach the node that is primarily known under its Dart name.
-      void addEdges(Set<String> names, Set<String> into) {
+      void addEdges(
+        Iterable<String> names,
+        Set<String> into,
+        Map<String, Node> index,
+      ) {
         for (final dependency in names) {
-          final dependentNode = nodesByAlias[dependency];
+          final dependentNode = index[dependency];
           if (dependentNode == null || identical(dependentNode, node)) {
             continue;
           }
@@ -194,19 +208,48 @@ class Graph extends DirCommand<void> {
       // must not end up marked dev-only.
       final regularTargets = <String>{};
       final devTargets = <String>{};
-      addEdges(regularNames, regularTargets);
-      addEdges(devNames, devTargets);
-      node.devOnlyDependencies.addAll(devTargets.difference(regularTargets));
+      addEdges(regularNames, regularTargets, nodesByAlias);
+      addEdges(devNames, devTargets, nodesByAlias);
+
+      // A package can reach another one of the graph through packages
+      // outside of it. The manifest does not show that edge, the dependencies
+      // the package manager resolved do. The walk ends at the packages of the
+      // graph: their own dependencies are edges of their own.
+      final indirectTargets = <String>{};
+      for (final manifest in node.manifests) {
+        final type = manifest.runtimeType;
+        final read = switch (manifest) {
+          DartPackageManifest() => resolvedDartDependencies,
+          TypeScriptPackageManifest() => resolvedPnpmDependencies,
+          _ => null,
+        };
+        if (read == null) {
+          continue;
+        }
+        addEdges(
+          read(node.directory, stopAt: stopAt[type]!, ggLog: log),
+          indirectTargets,
+          nodesByResolvedName[type]!,
+        );
+      }
+
+      // A target reached at runtime is no dev-only one, even if the package
+      // declares it as a dev dependency as well.
+      node.indirectDependencies.addAll(
+        indirectTargets.difference(regularTargets),
+      );
+      node.devOnlyDependencies.addAll(
+        devTargets.difference(regularTargets).difference(indirectTargets),
+      );
     }
 
-    // Cut the cycles that only close over a dev dependency, then report
+    // Cut the cycles that close over a dev or an indirect edge, then report
     // whatever cycle is left as the error it is.
-    _breakDevDependencyCycles(nodes.values, log);
-
-    // Detect circular dependencies.
-    final coveredNodes = <Node>[];
-    for (final node in nodes.values) {
-      _detectCircularDependencies(node, coveredNodes);
+    final cycle = _breakCuttableCycles(nodes.values, log);
+    if (cycle != null) {
+      final part0 = red('Please remove circular dependency:\n');
+      final part1 = yellow(cycle.map((n) => n.name).join(' -> '));
+      throw Exception('$part0$part1');
     }
 
     // We want only root nodes.
@@ -471,53 +514,85 @@ class Graph extends DirCommand<void> {
     }
   }
 
-  /// Cuts dev-dependency edges until no cycle runs through one.
+  /// Cuts dev and indirect edges until no cycle runs through one, and
+  /// returns the cycle that is left, or null.
   ///
   /// pub accepts a cycle that closes over a dev dependency — `helix` tests
   /// against `gg_args` while `gg_args` builds on `helix` — but a release
   /// order cannot contain one. Cutting the dev edge keeps the order the
-  /// regular dependencies demand and drops only the weaker constraint.
+  /// regular dependencies demand. An indirect edge is a runtime chain and is
+  /// only cut when no dev edge is left in the cycle: it is not declared by
+  /// the package itself and may come from a resolution that is out of date.
   ///
-  /// A cycle made of regular dependencies alone is left in place; it is a
-  /// real error and [_detectCircularDependencies] reports it.
-  void _breakDevDependencyCycles(Iterable<Node> nodes, GgLog log) {
+  /// A cycle made of regular dependencies alone is left in place and
+  /// returned; it is a real error.
+  List<Node>? _breakCuttableCycles(Iterable<Node> nodes, GgLog log) {
     while (true) {
       final cycle = _findCycle(nodes);
       if (cycle == null) {
-        return;
+        return null;
       }
 
-      // The edge to cut is picked by name, so the same graph always yields
-      // the same order no matter which sequence the packages were read in.
-      Node? cutFrom;
-      Node? cutTo;
-      for (var i = 0; i < cycle.length - 1; i++) {
-        final from = cycle[i];
-        final to = cycle[i + 1];
-        if (!from.devOnlyDependencies.contains(to.name)) {
-          continue;
-        }
-        if (cutTo == null || to.name.compareTo(cutTo.name) < 0) {
-          cutFrom = from;
-          cutTo = to;
-        }
+      final cut =
+          _edgeToCut(cycle, (node) => node.devOnlyDependencies) ??
+          _edgeToCut(cycle, (node) => node.indirectDependencies);
+      if (cut == null) {
+        return cycle;
       }
+      final (from, to) = cut;
+      final kind = from.devOnlyDependencies.contains(to.name)
+          ? 'dev'
+          : 'indirect';
 
-      if (cutFrom == null || cutTo == null) {
-        return;
-      }
-
-      cutFrom.dependencies.remove(cutTo.name);
-      cutFrom.devOnlyDependencies.remove(cutTo.name);
-      cutTo.dependents.remove(cutFrom.name);
+      from.dependencies.remove(to.name);
+      from.devOnlyDependencies.remove(to.name);
+      from.indirectDependencies.remove(to.name);
+      to.dependents.remove(from.name);
 
       log(
         yellow(
-          'Broke dev dependency ${cutFrom.name} -> ${cutTo.name} '
+          'Broke $kind dependency ${from.name} -> ${to.name} '
           'to resolve a cycle.',
         ),
       );
     }
+  }
+
+  /// The edge of [cycle] listed in [cuttable] of its source node, the one
+  /// with the smallest target name, or null when there is none. Picked by
+  /// name, so the same graph always yields the same order no matter which
+  /// sequence the packages were read in.
+  (Node, Node)? _edgeToCut(
+    List<Node> cycle,
+    Set<String> Function(Node node) cuttable,
+  ) {
+    (Node, Node)? result;
+    for (var i = 0; i < cycle.length - 1; i++) {
+      final from = cycle[i];
+      final to = cycle[i + 1];
+      if (!cuttable(from).contains(to.name)) {
+        continue;
+      }
+      if (result == null || to.name.compareTo(result.$2.name) < 0) {
+        result = (from, to);
+      }
+    }
+    return result;
+  }
+
+  /// Indexes [nodes] per manifest type by the names their manifests of that
+  /// type declare. A name a package manager resolves only ever means a
+  /// package of its own language, never a folder name.
+  static Map<Type, Map<String, Node>> _nodesByResolvedName(
+    Map<String, Node> nodes,
+  ) {
+    final result = <Type, Map<String, Node>>{};
+    for (final node in nodes.values) {
+      for (final manifest in node.manifests) {
+        (result[manifest.runtimeType] ??= {})[manifest.name] = node;
+      }
+    }
+    return result;
   }
 
   /// Returns the nodes of one cycle, first and last entry equal, or `null`
@@ -557,24 +632,6 @@ class Graph extends DirCommand<void> {
       }
     }
     return null;
-  }
-
-  /// Detects circular dependencies and throws an exception if a cycle is found.
-  void _detectCircularDependencies(Node node, List<Node> coveredNodes) {
-    if (coveredNodes.contains(node)) {
-      final indexOCoveredNode = coveredNodes.indexOf(node);
-      final circularNodes = [...coveredNodes.sublist(indexOCoveredNode), node];
-      final circularNodeNames = circularNodes.map((n) => n.name).join(' -> ');
-
-      final part0 = red('Please remove circular dependency:\n');
-      final part1 = yellow(circularNodeNames);
-
-      throw Exception('$part0$part1');
-    }
-
-    for (final dependency in node.dependencies.values) {
-      _detectCircularDependencies(dependency, [...coveredNodes, node]);
-    }
   }
 
   /// Returns all simple directed paths from [start] to [end] using [neighbors].

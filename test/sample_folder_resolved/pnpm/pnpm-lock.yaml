@@ -1,0 +1,51 @@
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      '@scope/bridge':
+        specifier: ^1.0.0
+        version: 1.0.0(peer@2.0.0)
+      linked:
+        specifier: link:../linked
+        version: link:../linked
+      local:
+        specifier: ^1.0.0
+        version: 1.0.0
+    optionalDependencies:
+      extra:
+        specifier: ^1.0.0
+        version: 1.0.0
+    devDependencies:
+      tool:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+snapshots:
+
+  '@scope/bridge@1.0.0(peer@2.0.0)':
+    dependencies:
+      leaf: 1.0.0
+    optionalDependencies:
+      '@scope/optional_leaf': 1.0.0
+
+  leaf@1.0.0:
+    dependencies:
+      '@scope/bridge': 1.0.0(peer@2.0.0)
+
+  '@scope/optional_leaf@1.0.0': {}
+
+  local@1.0.0:
+    dependencies:
+      behind_local: 1.0.0
+
+  behind_local@1.0.0: {}
+
+  extra@1.0.0: {}
+
+  tool@1.0.0:
+    dependencies:
+      dev_leaf: 1.0.0
+
+  dev_leaf@1.0.0: {}

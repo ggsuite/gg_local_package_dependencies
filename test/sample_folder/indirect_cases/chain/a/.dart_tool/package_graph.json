@@ -1,0 +1,23 @@
+{
+  "roots": [
+    "a"
+  ],
+  "configVersion": 1,
+  "packages": [
+    {
+      "name": "a",
+      "dependencies": [
+        "b"
+      ]
+    },
+    {
+      "name": "b",
+      "dependencies": [
+        "c"
+      ]
+    },
+    {
+      "name": "c"
+    }
+  ]
+}

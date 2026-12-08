@@ -279,6 +279,85 @@ void main() {
         );
       });
 
+      test('adds the edges a package reaches through packages outside '
+          'the folder, a dev dependency reached at runtime included', () async {
+        final result = await graph.get(
+          directory: Directory(join('test', 'sample_folder', 'indirect')),
+          ggLog: ggLog,
+        );
+
+        expect(result.keys.toList()..sort(), ['app', 'dev_leaf']);
+        final app = result['app']!;
+        expect(app.dependencies.keys, ['leaf']);
+        expect(app.indirectDependencies, {'leaf'});
+        expect(app.devOnlyDependencies, isEmpty);
+      });
+
+      group('indirect edges', () {
+        Directory indirectCase(String name) =>
+            Directory(join('test', 'sample_folder', 'indirect_cases', name));
+
+        test('end at the packages of the folder', () async {
+          // a -> b -> c: c is reached through b, which brings its own edge.
+          final result = await graph.get(
+            directory: indirectCase('chain'),
+            ggLog: ggLog,
+          );
+          final a = result['a']!;
+          expect(a.dependencies.keys, ['b']);
+          expect(a.indirectDependencies, isEmpty);
+        });
+
+        test('never match a folder name', () async {
+          // app reaches pub's http through bridge, an npm package sits in a
+          // folder http.
+          final result = await graph.get(
+            directory: indirectCase('folder_name'),
+            ggLog: ggLog,
+          );
+          expect(result.keys.toList()..sort(), ['@org/http', 'app']);
+          expect(result['app']!.dependencies, isEmpty);
+        });
+
+        test('are cut after a dev edge', () async {
+          // pack_a -> bridge (outside) -> pack_b, pack_b -> pack_a (dev).
+          final result = await graph.get(
+            directory: indirectCase('dev_cycle'),
+            ggLog: ggLog,
+          );
+
+          expect(result.keys, ['pack_a']);
+          final packB = result['pack_a']!.dependencies['pack_b']!;
+          expect(packB.dependencies, isEmpty);
+          expect(
+            messages,
+            contains(
+              yellow(
+                'Broke dev dependency pack_b -> pack_a to resolve a cycle.',
+              ),
+            ),
+          );
+        });
+
+        test('are cut when a cycle has no dev edge', () async {
+          // pack_a -> bridge (outside) -> pack_b, pack_b -> pack_a.
+          final result = await graph.get(
+            directory: indirectCase('regular_cycle'),
+            ggLog: ggLog,
+          );
+          expect(result.keys, ['pack_b']);
+          expect(
+            messages,
+            contains(
+              yellow(
+                'Broke indirect dependency pack_a -> pack_b '
+                'to resolve a cycle.',
+              ),
+            ),
+          );
+        });
+      });
+
       test('should incorporate dev dependencies', () async {
         final result = await graph.get(directory: dDev, ggLog: ggLog);
 

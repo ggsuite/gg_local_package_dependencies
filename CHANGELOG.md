@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.4.0 - 2026-12-08
+
+### Added
+
+- Add the blog post about indirect dependencies
+
+### Changed
+
+- Order packages by their resolved dependencies too
+- Read indirect dependencies from pnpm-lock.yaml too
+- Describe indirect dependencies in the README
+
 ## 4.3.0 - 2026-12-02
 
 ### Changed

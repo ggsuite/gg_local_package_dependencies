@@ -60,6 +60,14 @@ class Node {
   /// not listed here.
   final Set<String> devOnlyDependencies = {};
 
+  /// Names of the [dependencies] entries the package reaches only through
+  /// packages outside the graph, as the package manager resolved them.
+  ///
+  /// Such an edge orders the graph like a declared one, but it is the first
+  /// to be cut when it closes a cycle. A name the manifest declares is not
+  /// listed here.
+  final Set<String> indirectDependencies = {};
+
   /// Nodes that need this package to work.
   final Map<String, Node> dependents = {};
 

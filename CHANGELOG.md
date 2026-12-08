@@ -10,6 +10,7 @@
 
 - Order packages by their resolved dependencies too
 - Read indirect dependencies from pnpm-lock.yaml too
+- Describe indirect dependencies in the README
 
 ## 4.3.0 - 2026-12-02
 

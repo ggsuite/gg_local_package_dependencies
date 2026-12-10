@@ -13,6 +13,7 @@ import 'package:gg_log/gg_log.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
 
+import '../tools/embedded_dependencies.dart';
 import '../tools/resolved_dependencies.dart';
 
 /// Returns dependency graph of packages in a local folder.
@@ -233,14 +234,30 @@ class Graph extends DirCommand<void> {
         );
       }
 
+      // The packages embedded in a Dart package - an `example/` app - are
+      // developed and released with it, so what they depend on has to be
+      // released first. They count as dev dependencies: an example often
+      // uses packages that build on its host, and such a cycle is cut.
+      final embeddedTargets = <String>{};
+      if (node.manifests.any((m) => m is DartPackageManifest)) {
+        addEdges(
+          embeddedDartDependencies(node.directory, ggLog: log),
+          embeddedTargets,
+          nodesByResolvedName[DartPackageManifest]!,
+        );
+      }
+
       // A target reached at runtime is no dev-only one, even if the package
       // declares it as a dev dependency as well.
       node.indirectDependencies.addAll(
         indirectTargets.difference(regularTargets),
       );
-      node.devOnlyDependencies.addAll(
-        devTargets.difference(regularTargets).difference(indirectTargets),
-      );
+      final devOnly = devTargets
+          .union(embeddedTargets)
+          .difference(regularTargets)
+          .difference(indirectTargets);
+      node.devOnlyDependencies.addAll(devOnly);
+      node.embeddedDependencies.addAll(devOnly.difference(devTargets));
     }
 
     // Cut the cycles that close over a dev or an indirect edge, then report
@@ -540,13 +557,16 @@ class Graph extends DirCommand<void> {
         return cycle;
       }
       final (from, to) = cut;
-      final kind = from.devOnlyDependencies.contains(to.name)
+      final kind = from.embeddedDependencies.contains(to.name)
+          ? 'embedded'
+          : from.devOnlyDependencies.contains(to.name)
           ? 'dev'
           : 'indirect';
 
       from.dependencies.remove(to.name);
       from.devOnlyDependencies.remove(to.name);
       from.indirectDependencies.remove(to.name);
+      from.embeddedDependencies.remove(to.name);
       to.dependents.remove(from.name);
 
       log(

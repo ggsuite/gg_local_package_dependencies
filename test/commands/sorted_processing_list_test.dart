@@ -184,6 +184,17 @@ void main() {
         expect(names, ['dev_leaf', 'leaf', 'app']);
       });
 
+      test('orders a package after the ones its example depends on', () async {
+        // host sorts before sampler by name, but host/example depends on
+        // sampler.
+        final result = await sortedProcessingList.get(
+          directory: Directory(join('test', 'sample_folder', 'embedded')),
+          ggLog: ggLog,
+        );
+        final names = result.map((e) => e.name).toList();
+        expect(names.indexOf('sampler'), lessThan(names.indexOf('host')));
+      });
+
       test('orders a TypeScript package after the ones it reaches through '
           'packages outside the folder', () async {
         final result = await sortedProcessingList.get(

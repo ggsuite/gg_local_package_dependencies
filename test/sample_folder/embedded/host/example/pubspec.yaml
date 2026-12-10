@@ -1,0 +1,10 @@
+name: host_example
+publish_to: none
+
+dependencies:
+  host:
+    path: ../
+  sampler: ^1.0.0
+
+dev_dependencies:
+  test: ^1.0.0

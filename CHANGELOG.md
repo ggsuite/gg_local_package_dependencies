@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Order packages by their embedded packages too
+
+Read the dependencies of embedded packages such as example/
+Add them as dev edges, listed in Node.embeddedDependencies
+Cut such an edge like a dev edge when it closes a cycle
+
 ## 4.4.0 - 2026-12-08
 
 ### Added

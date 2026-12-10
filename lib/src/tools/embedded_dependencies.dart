@@ -52,58 +52,67 @@ const Set<String> embeddedPackageSkippedDirNames = <String>{
 /// depends on. A `pubspec.yaml` that
 /// cannot be read contributes nothing and is reported to [ggLog].
 List<String> embeddedDartDependencies(Directory dir, {GgLog? ggLog}) {
-  final host = p.normalize(dir.absolute.path);
   final result = <String>{};
-  final pending = <Directory>[dir];
+  for (final folder in _searchedFolders(dir)) {
+    final pubspec = _readPubspec(folder, ggLog);
+    if (pubspec == null) {
+      continue;
+    }
+    final entries = _dependencyEntries(pubspec).toList();
+    if (entries.any((entry) => _pointsAt(entry.value, folder, dir))) {
+      result.addAll(entries.map((entry) => '${entry.key}'));
+    }
+  }
+  return result.toList()..sort();
+}
 
+/// The folders below [dir] that may hold an embedded package: all of them
+/// except hidden ones and those in [embeddedPackageSkippedDirNames], which
+/// are not descended into either.
+Iterable<Directory> _searchedFolders(Directory dir) sync* {
+  final pending = <Directory>[dir];
   while (pending.isNotEmpty) {
-    final current = pending.removeLast();
-    for (final entity in current.listSync(followLinks: false)) {
-      if (entity is! Directory) {
-        continue;
-      }
+    for (final entity in pending.removeLast().listSync(followLinks: false)) {
       final name = p.basename(entity.path);
-      if (name.startsWith('.') ||
+      if (entity is! Directory ||
+          name.startsWith('.') ||
           embeddedPackageSkippedDirNames.contains(name)) {
         continue;
       }
       pending.add(entity);
-
-      final file = File(p.join(entity.path, 'pubspec.yaml'));
-      if (!file.existsSync()) {
-        continue;
-      }
-
-      final Map<dynamic, dynamic> pubspec;
-      try {
-        final yaml = loadYaml(file.readAsStringSync());
-        if (yaml is! Map) {
-          throw const FormatException('Expected a map at the top level.');
-        }
-        pubspec = yaml;
-      } catch (e) {
-        ggLog?.call(yellow('Ignored the unreadable ${file.path}: $e'));
-        continue;
-      }
-
-      final entries = _dependencyEntries(pubspec).toList();
-      final pointsBack = entries.any((entry) {
-        final value = entry.value;
-        final path = value is Map ? value['path'] : null;
-        return path is String &&
-            p.equals(p.normalize(p.join(entity.absolute.path, path)), host);
-      });
-      if (!pointsBack) {
-        continue;
-      }
-
-      for (final entry in entries) {
-        result.add('${entry.key}');
-      }
+      yield entity;
     }
   }
+}
 
-  return result.toList()..sort();
+/// The parsed `pubspec.yaml` of [folder], or null when it has none or it
+/// cannot be read; the latter is reported to [ggLog].
+Map<dynamic, dynamic>? _readPubspec(Directory folder, GgLog? ggLog) {
+  final file = File(p.join(folder.path, 'pubspec.yaml'));
+  if (!file.existsSync()) {
+    return null;
+  }
+  try {
+    final yaml = loadYaml(file.readAsStringSync());
+    if (yaml is! Map) {
+      throw const FormatException('Expected a map at the top level.');
+    }
+    return yaml;
+  } catch (e) {
+    ggLog?.call(yellow('Ignored the unreadable ${file.path}: $e'));
+    return null;
+  }
+}
+
+/// Whether the dependency [spec] of the package in [folder] is a `path`
+/// dependency on [target].
+bool _pointsAt(Object? spec, Directory folder, Directory target) {
+  final path = spec is Map ? spec['path'] : null;
+  return path is String &&
+      p.equals(
+        p.normalize(p.join(folder.absolute.path, path)),
+        p.normalize(target.absolute.path),
+      );
 }
 
 /// The entries of the `dependencies` and `dev_dependencies` of [pubspec].

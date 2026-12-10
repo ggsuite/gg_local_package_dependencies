@@ -5,10 +5,7 @@
 ### Changed
 
 - Order packages by their embedded packages too
-
-Read the dependencies of embedded packages such as example/
-Add them as dev edges, listed in Node.embeddedDependencies
-Cut such an edge like a dev edge when it closes a cycle
+- Split the search for embedded packages into steps
 
 ## 4.4.0 - 2026-12-08
 

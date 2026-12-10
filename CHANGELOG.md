@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.5.0 - 2026-12-10
+
+### Changed
+
+- Order packages by their embedded packages too
+- Split the search for embedded packages into steps
+
 ## 4.4.0 - 2026-12-08
 
 ### Added

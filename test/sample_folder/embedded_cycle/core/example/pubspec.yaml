@@ -1,0 +1,7 @@
+name: core_example
+publish_to: none
+
+dependencies:
+  app: ^1.0.0
+  core:
+    path: ..

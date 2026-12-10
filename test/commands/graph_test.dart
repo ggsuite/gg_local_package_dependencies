@@ -358,6 +358,87 @@ void main() {
         });
       });
 
+      group('embedded packages', () {
+        Directory embedded(String name) =>
+            Directory(join('test', 'sample_folder', name));
+
+        test('add the dependencies of an example as dev edges', () async {
+          // host/example depends on sampler; host itself declares nothing.
+          final result = await graph.get(
+            directory: embedded('embedded'),
+            ggLog: ggLog,
+          );
+
+          final host = result['host']!;
+          expect(host.dependencies.keys, ['sampler']);
+          expect(host.devOnlyDependencies, {'sampler'});
+          expect(host.embeddedDependencies, {'sampler'});
+          expect(host.indirectDependencies, isEmpty);
+        });
+
+        test('ignore test fixtures and folders not pointing back', () async {
+          // host/test/fixture points back but lives in test/,
+          // host/tool/vendored lives elsewhere but does not point back.
+          final result = await graph.get(
+            directory: embedded('embedded'),
+            ggLog: ggLog,
+          );
+
+          expect(result.keys.toList()..sort(), [
+            'host',
+            'ignored_pkg',
+            'vendored_dep',
+          ]);
+        });
+
+        test('are cut when they close a cycle', () async {
+          // app -> core, core/example -> app.
+          final result = await graph.get(
+            directory: embedded('embedded_cycle'),
+            ggLog: ggLog,
+          );
+
+          expect(result.keys, ['app']);
+          final core = result['app']!.dependencies['core']!;
+          expect(core.dependencies, isEmpty);
+          expect(core.embeddedDependencies, isEmpty);
+          expect(
+            messages,
+            contains(
+              yellow(
+                'Broke embedded dependency core -> app to resolve a cycle.',
+              ),
+            ),
+          );
+        });
+
+        test('skip unreadable manifests and report them', () async {
+          final d = await Directory.systemTemp.createTemp();
+          addTearDown(() => d.delete(recursive: true));
+          final host = Directory(join(d.path, 'host'));
+          await Directory(join(host.path, 'broken')).create(recursive: true);
+          await Directory(join(host.path, 'listed')).create();
+          await File(join(host.path, 'pubspec.yaml'))
+              .writeAsString('name: host\n');
+          await File(join(host.path, 'broken', 'pubspec.yaml'))
+              .writeAsString('name: [broken\n');
+          await File(join(host.path, 'listed', 'pubspec.yaml'))
+              .writeAsString('- not\n- a map\n');
+
+          final result = await graph.get(directory: d, ggLog: ggLog);
+
+          expect(result['host']!.dependencies, isEmpty);
+          final ignored = messages.where(
+            (m) => m.contains('Ignored the unreadable'),
+          );
+          expect(ignored, hasLength(2));
+          expect(
+            ignored.any((m) => m.contains('Expected a map at the top level')),
+            isTrue,
+          );
+        });
+      });
+
       test('should incorporate dev dependencies', () async {
         final result = await graph.get(directory: dDev, ggLog: ggLog);
 

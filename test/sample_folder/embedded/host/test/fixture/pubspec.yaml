@@ -1,0 +1,6 @@
+name: fixture
+
+dependencies:
+  host:
+    path: ../../
+  ignored_pkg: ^1.0.0

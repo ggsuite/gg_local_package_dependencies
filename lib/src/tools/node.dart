@@ -60,6 +60,14 @@ class Node {
   /// not listed here.
   final Set<String> devOnlyDependencies = {};
 
+  /// Names of the [devOnlyDependencies] declared only by a package embedded
+  /// in this one, e.g. an `example/` app whose `pubspec.yaml` points back
+  /// at this package through a `path` dependency.
+  ///
+  /// Such an edge orders the graph like a dev dependency and is cut like
+  /// one when it closes a cycle.
+  final Set<String> embeddedDependencies = {};
+
   /// Names of the [dependencies] entries the package reaches only through
   /// packages outside the graph, as the package manager resolved them.
   ///

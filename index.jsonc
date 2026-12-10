@@ -15,6 +15,7 @@
   "domain": [
     "Graph, ProcessingList, SortedProcessingList: nodes, edges, order dependencies first",
     "edges from manifests plus indirect edges through packages outside the folder (.dart_tool/package_graph.json, pnpm-lock.yaml)",
+    "dev edges from embedded Dart packages (example/ pointing back via path)",
     "package manifests per language; git repositories without a manifest join the ticket list (SortedProcessingList) only",
   ],
 
